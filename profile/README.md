@@ -8,38 +8,30 @@
 
 | Repository | What it is |
 | --- | --- |
-| [**ft-agent**](https://github.com/featuretrace-io/ft-agent) | The collector (Go, Apache 2.0). It receives OTLP over HTTP and gRPC, and logs from Docker containers and Kubernetes pods. It holds each trace until the request is over, applies your keep policy and sends what it kept to FeatureTrace. Ships with a Helm chart and multi-arch images. |
-| [**demos**](https://github.com/featuretrace-io/demos) | *Northline Books*, a small online shop for trying FeatureTrace end to end. It runs on Docker Compose or a local Kubernetes cluster and includes traffic and incident scripts: payment outage, slow search, card declines and more. |
+| [**ft-agent**](https://github.com/featuretrace-io/ft-agent) | The collector (Go, Apache 2.0). It receives OTLP over HTTP and gRPC, and logs from Docker containers and Kubernetes pods. It holds each trace until the request is over, applies your keep policy and sends what it kept to FeatureTrace. Ships with a Helm chart. |
+| [**demos**](https://github.com/featuretrace-io/demos) | *Northline Books*, a small online shop instrumented with FeatureTrace, on Docker Compose or Kubernetes. Includes traffic and incident scripts: payment outage, slow search, card declines and more. |
 | [**sdk-go**](https://github.com/featuretrace-io/sdk-go) | Instrumentation for Go HTTP services. HTTP middleware opens a trace per request, tags it with a feature, and writes OpenTelemetry log records to stdout. It also propagates the trace to downstream calls. |
 | [**sdk-nodejs**](https://github.com/featuretrace-io/sdk-nodejs) | Instrumentation for NestJS. It provides a JSON logger, trace propagation and a `@Feature()` decorator that tags every log line a route writes. |
 
 ## Get started quickly
 
-### 1. See it working with the demo
+### 1. Measure the cut on your own traffic
+
+In dry run, the agent drops nothing and only counts what it would drop:
 
 ```bash
-git clone https://github.com/featuretrace-io/demos && cd demos
-docker compose up --build -d
-```
-
-Open the shop at http://localhost:8080 and the FeatureTrace dashboard at http://localhost:3009. Place an order, then filter the dashboard on `checkout`. Next, break the payment processor from the shop and watch the failed checkouts arrive.
-
-### 2. Measure the cut on your own traffic
-
-In dry run, the agent exports everything and only counts what it would drop:
-
-```bash
-docker run --rm -p 4317:4317 -p 4318:4318 \
-  -e FEATURETRACE_AGENT_ENDPOINT=<your-ingest-endpoint>:50051 \
-  -e FEATURETRACE_AGENT_DRY_RUN=true \
-  ghcr.io/featuretrace-io/ft-agent
+git clone https://github.com/featuretrace-io/ft-agent && cd ft-agent
+docker build -t ft-agent .
+docker run --rm -p 4317:4317 -p 4318:4318 -e FEATURETRACE_AGENT_DRY_RUN=true ft-agent
 
 # point your OpenTelemetry SDK at :4317 (gRPC) or :4318 (HTTP), then:
 curl -s localhost:4318/stats
 # "bytes_saved_ratio": 0.82  → 82% less volume would reach the backend
 ```
 
-### 3. Tell it what to keep
+If you already use Datadog, New Relic or Grafana Cloud, set `FEATURETRACE_AGENT_UPSTREAM` and the agent forwards the same records there. Nothing changes for you while you measure.
+
+### 2. Tell it what to keep
 
 A policy is an ordered list in which the first matching rule wins. Every kept record carries the reason and the rule that kept it.
 
@@ -51,7 +43,7 @@ policies:
   - { name: rest,     type: sample,    rate: 0.05 }
 ```
 
-### 4. Name your features
+### 3. Name your features
 
 **Go**
 
@@ -71,14 +63,18 @@ placeOrder() { /* every log line here is tagged feature=checkout */ }
 
 Services without an SDK still work. Label a container `featuretrace.io/enabled=true`, or annotate a pod, and the agent collects its logs.
 
-Read on in the [quick start](https://featuretrace.io/docs/start), the [agent docs](https://featuretrace.io/docs/agent) and [how tail decisions work](https://featuretrace.io/docs/tail-decisions).
+### 4. Walk through a real incident
+
+The [demos](https://github.com/featuretrace-io/demos) repository shows the whole loop in a working shop. You place an order, break the payment processor, and follow the failed checkout across five services in a single trace.
+
+To go further, read the [quick start](https://featuretrace.io/docs/start), the [agent docs](https://featuretrace.io/docs/agent) and [how tail decisions work](https://featuretrace.io/docs/tail-decisions).
 
 ## Why FeatureTrace
 
 - **Feature first.** During an incident, the question is "is checkout broken, for whom, and why?", not "which pod is unhealthy?". Open a feature and see the kept logs and traces from every service it touched.
 - **Keep what matters.** Whole traces are judged after they finish, so you stop paying to store healthy, repetitive traffic.
 - **Measure before you cut.** Dry run shows the saving before anything is dropped.
-- **OpenTelemetry in, no lock-in.** Anything with an OTel SDK works. The agent can also send the same kept data to Datadog, New Relic or Grafana Cloud, so you can compare.
+- **OpenTelemetry in, no lock-in.** Anything with an OTel SDK works, and the agent can forward the same kept data to your current vendor for comparison.
 
 ## Where we're headed
 
